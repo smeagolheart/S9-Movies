@@ -1,0 +1,31 @@
+IF
+  Time(7)
+  !GlobalTimerNotExpired("S9TimerSunrise","GLOBAL")
+  OR(6)
+    AreaCheckObject("%s9_area%",Player1)
+    AreaCheckObject("%s9_area%",Player2)
+    AreaCheckObject("%s9_area%",Player3)
+    AreaCheckObject("%s9_area%",Player4)
+    AreaCheckObject("%s9_area%",Player5)
+    AreaCheckObject("%s9_area%",Player6)
+THEN
+  RESPONSE #100
+    StartMovie("BGSUNRIS")
+    SetGlobalTimer("S9TimerSunrise","GLOBAL",300)
+END
+
+IF
+  Time(22)
+  !GlobalTimerNotExpired("S9TimerSunset","GLOBAL")
+  OR(6)
+    AreaCheckObject("%s9_area%",Player1)
+    AreaCheckObject("%s9_area%",Player2)
+    AreaCheckObject("%s9_area%",Player3)
+    AreaCheckObject("%s9_area%",Player4)
+    AreaCheckObject("%s9_area%",Player5)
+    AreaCheckObject("%s9_area%",Player6)
+THEN
+  RESPONSE #100
+    StartMovie("BGSUNSET")
+    SetGlobalTimer("S9TimerSunset","GLOBAL",300)
+END

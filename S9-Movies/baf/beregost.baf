@@ -1,0 +1,7 @@
+IF
+  Global("EnteredBeregost","GLOBAL",0)
+THEN
+  RESPONSE #100
+    StartMovie("BEREGOST")
+    SetGlobal("EnteredBeregost","GLOBAL",1)
+END

@@ -1,0 +1,345 @@
+// S9-Movies: Baldur's Gate's and the Icewind Dales' cinematics, in BG:EE, IWD:EE or EET.
+// 100: AI-enhanced versions of the BG1 movies (BG:EE or EET).
+// 200: Baldur's Gate: Enhanced Edition's own cinematics in EET, in place of the classic
+//      ones EET installs (EET takes BG:EE's only where no movie of that name is there yet).
+// 300: the AI rest and death movies in EET, where they play in every campaign.
+// 400: BG:EE's death movie in EET (or 300's).
+// 500: widescreen Icewind Dale movies (IWD:EE or EET) and Icewind Dale II ones (EET), with
+//      the seer covered by clouds as in IWD:EE.
+// 501: the same, with the seer as in the original Icewind Dale.
+
+BACKUP ~S9-Movies/backup~
+AUTHOR ~smeagolheart~
+VERSION ~1.0~
+README ~S9-Movies/readme.txt~
+
+ALWAYS
+  // Where BG:EE is, in EET: EET's own record of it.
+  OUTER_SPRINT s9_bgee ~~
+  ACTION_IF GAME_IS ~eet~ AND FILE_EXISTS ~weidu_external/data/EET/bgee_dir.txt~ BEGIN
+    COPY - ~weidu_external/data/EET/bgee_dir.txt~ ~override~
+      READ_ASCII 0 s9_bgee (SOURCE_SIZE)
+    OUTER_PATCH_SAVE s9_bgee ~%s9_bgee%~ BEGIN
+      REPLACE_TEXTUALLY ~[%WNL%%LNL%]+$~ ~~
+    END
+  END
+
+  // The game's language folder.
+  ACTION_IF VARIABLE_IS_SET EE_LANGUAGE BEGIN
+    OUTER_SPRINT s9_lang ~%EE_LANGUAGE%~
+  END ELSE BEGIN
+    OUTER_SPRINT s9_lang ~en_US~
+  END
+
+  // For games in another language: the movies speak English. Last in a component, so it's
+  // still on screen when the install ends.
+  DEFINE_ACTION_MACRO s9_english_note BEGIN
+    ACTION_IF NOT ~%s9_lang%~ STR_EQ ~en_US~ BEGIN
+      PRINT ~
+NOTE: these movies are narrated in English. If your game had them in your language,
+uninstall this component to get that narration back.
+~
+    END
+  END
+
+  // Our BG1 movies (s9_movies): each replaces the game's movie of that name wherever the game
+  // keeps it (movies, or a language's movies folder); one the game doesn't have yet goes
+  // in movies.
+  DEFINE_ACTION_MACRO s9_place_movies BEGIN
+    ACTION_CLEAR_ARRAY s9_dirs
+    GET_DIRECTORY_ARRAY s9_dirs ~lang~ ~[a-z][a-z]_[A-Z][A-Z]~
+    ACTION_PHP_EACH s9_movies AS mv => s9_x BEGIN
+      // EET's BG1 intro is BGINTRO (its INTRO is BG2's).
+      OUTER_SPRINT s9_name ~%mv%~
+      ACTION_IF GAME_IS ~eet~ AND ~%mv%~ STR_EQ ~INTRO~ BEGIN
+        OUTER_SPRINT s9_name ~BGINTRO~
+      END
+      OUTER_SET s9_found = 0
+      ACTION_PHP_EACH s9_dirs AS s9_k => s9_d BEGIN
+        ACTION_IF FILE_EXISTS ~%s9_d%/movies/%s9_name%.wbm~ BEGIN
+          COPY_LARGE ~S9-Movies/movies/bg1/%mv%.wbm~ ~%s9_d%/movies/%s9_name%.wbm~
+          OUTER_SET s9_found = 1
+        END
+      END
+      ACTION_IF FILE_EXISTS ~movies/%s9_name%.wbm~ BEGIN
+        COPY_LARGE ~S9-Movies/movies/bg1/%mv%.wbm~ ~movies/%s9_name%.wbm~
+        OUTER_SET s9_found = 1
+      END
+      ACTION_IF !s9_found BEGIN
+        OUTER_SPRINT s9_low ~%s9_name%~
+        ACTION_TO_LOWER s9_low
+        COPY_LARGE ~S9-Movies/movies/bg1/%mv%.wbm~ ~movies/%s9_low%.wbm~
+      END
+    END
+  END
+
+  // As s9_place_movies, but from the folder in the array (iwd1, iwd2), and only where the
+  // game already has the movie: a movie whose campaign isn't installed is left out. EET's
+  // Icewind Dale conversions keep a loose copy in the game's language's movies folder (one
+  // in override too, for some) and another in a BIF; IWD:EE keeps the English movies in movies, and a dubbed set for some languages.
+  DEFINE_ACTION_MACRO s9_replace_movies BEGIN
+    OUTER_SET s9_count = 0
+    ACTION_PHP_EACH s9_movies AS mv => s9_from_dir BEGIN
+      OUTER_SET s9_found = 0
+      // IWD:EE calls the tower movie TOWER and the opening INTRO.
+      OUTER_SPRINT s9_name ~%mv%~
+      ACTION_IF GAME_IS ~iwdee~ AND ~%mv%~ STR_EQ ~IDTOWER~ BEGIN
+        OUTER_SPRINT s9_name ~TOWER~
+      END
+      ACTION_IF GAME_IS ~iwdee~ AND ~%mv%~ STR_EQ ~IDINTRO~ BEGIN
+        OUTER_SPRINT s9_name ~INTRO~
+      END
+      // The IWD:EE version of a movie, where there is one and it's wanted.
+      OUTER_SPRINT s9_src ~S9-Movies/movies/%s9_from_dir%/%mv%.wbm~
+      ACTION_IF s9_iwdee AND FILE_EXISTS ~S9-Movies/movies/iwdee/%mv%.wbm~ BEGIN
+        OUTER_SPRINT s9_src ~S9-Movies/movies/iwdee/%mv%.wbm~
+      END
+      ACTION_FOR_EACH s9_d IN ~lang/%s9_lang%/movies~ ~movies~ ~override~ BEGIN
+        ACTION_IF FILE_EXISTS ~%s9_d%/%s9_name%.wbm~ BEGIN
+          COPY_LARGE ~%s9_src%~ ~%s9_d%/%s9_name%.wbm~
+          OUTER_SET s9_found = 1
+        END
+      END
+      // Only in a BIF: a loose copy is played instead of it.
+      ACTION_IF !s9_found AND FILE_EXISTS_IN_GAME ~%s9_name%.wbm~ BEGIN
+        COPY_LARGE ~%s9_src%~ ~lang/%s9_lang%/movies/%s9_name%.wbm~
+        OUTER_SET s9_found = 1
+      END
+      ACTION_IF s9_found BEGIN
+        OUTER_SET s9_count += 1
+        PRINT ~%mv%: installed.~
+      END ELSE BEGIN
+        PRINT ~%mv%: not in this game, skipped.~
+      END
+    END
+  END
+
+  // Components 500 and 501: s9_iwdee 1 for the IWD:EE versions, 0 for the originals.
+  DEFINE_ACTION_MACRO s9_iwd_movies BEGIN
+    ACTION_CLEAR_ARRAY s9_movies
+    ACTION_DEFINE_ASSOCIATIVE_ARRAY s9_movies BEGIN
+      AVALANCH => ~iwd1~  HOWDRAG => ~iwd1~  HOWSEER => ~iwd1~  IDINTRO => ~iwd1~
+      IDTOWER => ~iwd1~  RETURN => ~iwd1~  SCRY => ~iwd1~
+    END
+    ACTION_IF GAME_IS ~eet~ BEGIN
+      ACTION_DEFINE_ASSOCIATIVE_ARRAY s9_movies BEGIN
+        IWEND => ~iwd2~  IWINTRO => ~iwd2~  MIDDLE => ~iwd2~
+      END
+    END
+    LAUNCH_ACTION_MACRO s9_replace_movies
+    ACTION_IF s9_count = 0 BEGIN
+      FAIL ~Couldn't find the Icewind Dale movies in this game.~
+    END
+  END
+
+  // The intro's subtitles in EET: EET times them (BGEE.LUA, rows {'bgintro', from, to,
+  // line, ...}) for its classic intro. BG:EE's intro, and ours, which follows BG:EE's
+  // narration, are timed differently, so they take BG:EE's timings ({'intro', ...} in its
+  // BGEE.LUA), row for row; the lines stay EET's.
+  DEFINE_ACTION_MACRO s9_retime_intro BEGIN
+    ACTION_CLEAR_ARRAY s9_from
+    ACTION_CLEAR_ARRAY s9_to
+    OUTER_SET s9_n = 0
+    ACTION_IF FILE_EXISTS ~%s9_bgee%/override/bgee.lua~ BEGIN
+      COPY - ~%s9_bgee%/override/bgee.lua~ ~override~
+        REPLACE_EVALUATE ~{[ %TAB%]*'intro'[ %TAB%]*,[ %TAB%]*\([0-9]+\)[ %TAB%]*,[ %TAB%]*\([0-9]+\)~ BEGIN
+          SET $s9_from(~%s9_n%~) = MATCH1
+          SET $s9_to(~%s9_n%~) = MATCH2
+          SET s9_n += 1
+        END ~%MATCH0%~
+    END
+    // BG:EE 2.6's, if its file isn't there to read.
+    ACTION_IF s9_n = 0 BEGIN
+      ACTION_DEFINE_ASSOCIATIVE_ARRAY s9_from BEGIN 0 => 1  1 => 719  2 => 809  3 => 889  4 => 949 END
+      ACTION_DEFINE_ASSOCIATIVE_ARRAY s9_to BEGIN 0 => 120  1 => 779  2 => 869  3 => 959  4 => 989 END
+      OUTER_SET s9_n = 5
+    END
+    OUTER_SET s9_i = 0
+    COPY_EXISTING ~bgee.lua~ ~override~
+      REPLACE_EVALUATE ~{\([ %TAB%]*\)'bgintro'\([ %TAB%]*\),\([ %TAB%]*\)[0-9]+[ %TAB%]*,[ %TAB%]*[0-9]+~ BEGIN
+        PATCH_IF s9_i < s9_n BEGIN
+          SET a = $s9_from(~%s9_i%~)
+          SET b = $s9_to(~%s9_i%~)
+          TEXT_SPRINT s9_row ~{%MATCH1%'bgintro'%MATCH2%,%MATCH3%%a%, %b%~
+        END ELSE BEGIN
+          TEXT_SPRINT s9_row ~%MATCH0%~
+        END
+        SET s9_i += 1
+      END ~%s9_row%~
+    BUT_ONLY IF_EXISTS
+  END
+
+  // Adds a script block (a .baf in S9-Movies/baf) to the top of an area's script, or makes
+  // the script if the area has none yet.
+  DEFINE_ACTION_MACRO s9_area_block BEGIN
+    ACTION_IF FILE_EXISTS_IN_GAME ~%s9_area%.bcs~ BEGIN
+      EXTEND_TOP ~%s9_area%.bcs~ ~S9-Movies/baf/%s9_baf%.baf~ EVALUATE_BUFFER
+    END ELSE BEGIN
+      COPY ~S9-Movies/baf/%s9_baf%.baf~ ~override/%s9_area%.bcs~
+        EVALUATE_BUFFER
+        COMPILE_BAF_TO_BCS
+    END
+  END
+END
+
+
+// Component 100: the AI movies. They all carry their own sound, so the separate narration
+// EET plays with some classic movies (MVESND.2DA) comes out for those.
+BEGIN ~BG:EE AI-Enhanced Movies~ DESIGNATED 100
+SUBCOMPONENT ~Movies~
+REQUIRE_PREDICATE GAME_IS ~bgee eet~ ~BG:EE or EET only.~
+
+ACTION_CLEAR_ARRAY s9_movies
+ACTION_DEFINE_ASSOCIATIVE_ARRAY s9_movies BEGIN
+  BEREGOST => 1  BGENTER => 1  BGSUNRIS => 1  BGSUNSET => 1  BHAAL => 1  CAMP => 1
+  CNDLKEEP => 1  DUNGEON => 1  DURLAG => 1  ELDRCITY => 1  FRARMINN => 1  GNOLL => 1
+  INTRO => 1  IRONTHRN => 1  MINEFLOD => 1  NASHKELL => 1  PALACE => 1  SEWER => 1
+  TAVERN => 1  WRECK => 1  WYVERN => 1
+END
+// The rest and death movies: in EET they play in every campaign, so there they're
+// component 300.
+ACTION_IF GAME_IS ~bgee~ BEGIN
+  ACTION_DEFINE_ASSOCIATIVE_ARRAY s9_movies BEGIN
+    REST => 1  RESTDUNG => 1  RESTINN => 1  DEATHAND => 1
+  END
+END
+LAUNCH_ACTION_MACRO s9_place_movies
+
+// The narration rows of the movies now carrying their own sound.
+COPY_EXISTING ~mvesnd.2da~ ~override~
+  PATCH_FOR_EACH nm IN BGINTRO BEREGOST NASHKELL WYVERN BEGIN
+    REPLACE_TEXTUALLY ~[%LNL%]%nm%[ %TAB%][^%LNL%]*~ ~~
+  END
+  PRETTY_PRINT_2DA
+BUT_ONLY IF_EXISTS
+
+// BG:EE dropped four classic movies from its scripts; EET has them. Back in BG:EE:
+// Beregost and the Elfsong Tavern on first entry, sunrise and sunset in the towns
+// (the same areas EET plays them in).
+ACTION_IF GAME_IS ~bgee~ BEGIN
+  OUTER_SPRINT s9_baf ~sun~
+  ACTION_FOR_EACH s9_area IN
+    AR0100 AR0200 AR0300 AR0600 AR0621 AR0700 AR0800 AR0900 AR1000 AR1100 AR1200 AR1300
+    AR2626 AR3300 AR4000 AR4800
+  BEGIN
+    LAUNCH_ACTION_MACRO s9_area_block
+  END
+  OUTER_SPRINT s9_baf ~beregost~
+  OUTER_SPRINT s9_area ~AR3300~
+  LAUNCH_ACTION_MACRO s9_area_block
+  OUTER_SPRINT s9_baf ~tavern~
+  OUTER_SPRINT s9_area ~AR0705~
+  LAUNCH_ACTION_MACRO s9_area_block
+END
+
+ACTION_IF GAME_IS ~eet~ BEGIN
+  LAUNCH_ACTION_MACRO s9_retime_intro
+  // The end movie: there's no AI version, so EET gets BG:EE's in place of the classic.
+  ACTION_IF FILE_EXISTS ~%s9_bgee%/movies/endmovie.wbm~ BEGIN
+    ACTION_CLEAR_ARRAY s9_dirs
+    GET_DIRECTORY_ARRAY s9_dirs ~lang~ ~[a-z][a-z]_[A-Z][A-Z]~
+    OUTER_SET s9_found = 0
+    ACTION_PHP_EACH s9_dirs AS s9_k => s9_d BEGIN
+      ACTION_IF FILE_EXISTS ~%s9_d%/movies/ENDMOVIE.wbm~ BEGIN
+        COPY_LARGE ~%s9_bgee%/movies/endmovie.wbm~ ~%s9_d%/movies/ENDMOVIE.wbm~
+        OUTER_SET s9_found = 1
+      END
+    END
+    ACTION_IF !s9_found BEGIN
+      COPY_LARGE ~%s9_bgee%/movies/endmovie.wbm~ ~movies/ENDMOVIE.wbm~
+    END
+  END ELSE BEGIN
+    PRINT ~Couldn't find BG:EE's end movie (looked where EET says BG:EE is: "%s9_bgee%"), so the classic one stays.~
+  END
+END
+LAUNCH_ACTION_MACRO s9_english_note
+
+
+// Component 200: BG:EE's own cinematics in EET.
+BEGIN ~BG:EE Movies in EET~ DESIGNATED 200
+SUBCOMPONENT ~Movies~
+REQUIRE_PREDICATE MOD_IS_INSTALLED ~EET/EET.tp2~ 0 ~Install EET first.~
+
+ACTION_IF !DIRECTORY_EXISTS ~%s9_bgee%/movies~ BEGIN
+  FAIL ~Couldn't find BG:EE's movies (looked where EET says BG:EE is: "%s9_bgee%").~
+END
+
+// Movies with their sound in the file: BG:EE's replace EET's classic ones in place.
+ACTION_FOR_EACH mv IN BGENTER CAMP ELDRCITY ENDMOVIE FRARMINN MINEFLOD WRECK BEGIN
+  ACTION_IF FILE_EXISTS ~%s9_bgee%/movies/%mv%.wbm~ BEGIN
+    COPY_LARGE ~%s9_bgee%/movies/%mv%.wbm~ ~lang/%s9_lang%/movies/%mv%.wbm~
+  END
+END
+
+// The intro and Nashkel: EET plays its classic pictures with a separate narration
+// (MVESND.2DA). BG:EE's have their own sound, so they go in without that override.
+OUTER_SET s9_intro = 0
+ACTION_FOR_EACH dir IN ~%s9_bgee%/lang/%s9_lang%/movies~ ~%s9_bgee%/lang/en_US/movies~ BEGIN
+  ACTION_IF !s9_intro AND FILE_EXISTS ~%dir%/intro.wbm~ BEGIN
+    COPY_LARGE ~%dir%/intro.wbm~ ~movies/BGINTRO.wbm~
+    OUTER_SET s9_intro = 1
+  END
+END
+OUTER_SET s9_nash = 0
+ACTION_IF FILE_EXISTS ~%s9_bgee%/movies/nashkell.wbm~ BEGIN
+  COPY_LARGE ~%s9_bgee%/movies/nashkell.wbm~ ~movies/NASHKELL.wbm~
+  OUTER_SET s9_nash = 1
+END
+ACTION_IF s9_intro BEGIN
+  LAUNCH_ACTION_MACRO s9_retime_intro
+END
+
+COPY_EXISTING ~mvesnd.2da~ ~override~
+  PATCH_IF s9_intro BEGIN REPLACE_TEXTUALLY ~[%LNL%]BGINTRO[ %TAB%][^%LNL%]*~ ~~ END
+  PATCH_IF s9_nash BEGIN REPLACE_TEXTUALLY ~[%LNL%]NASHKELL[ %TAB%][^%LNL%]*~ ~~ END
+  PRETTY_PRINT_2DA
+BUT_ONLY IF_EXISTS
+
+
+// Component 300: the AI rest and death movies in EET. EET has one set of rest movies and
+// one death movie (BG2's) for every campaign, so these play in BG2 and the Icewind Dales
+// too. Optional, on its own.
+BEGIN ~AI Rest and Death Movies~ DESIGNATED 300
+REQUIRE_PREDICATE GAME_IS ~eet~ ~EET only (in BG:EE, the first component has them).~
+FORBID_COMPONENT ~S9-Movies/S9-Movies.tp2~ 400 ~BG:EE's death movie is installed.~
+
+ACTION_CLEAR_ARRAY s9_movies
+ACTION_DEFINE_ASSOCIATIVE_ARRAY s9_movies BEGIN
+  REST => 1  RESTDUNG => 1  RESTINN => 1  DEATHAND => 1
+END
+LAUNCH_ACTION_MACRO s9_place_movies
+
+
+// Component 400: BG:EE's death movie (DEATHAND: a hand crumbling to ash, six seconds) in
+// place of BG2's. The game has one death movie for every campaign, so this one plays on
+// every game over, BG2 and the Icewind Dales included. Optional, on its own.
+BEGIN ~BG:EE's death movie~ DESIGNATED 400
+REQUIRE_PREDICATE MOD_IS_INSTALLED ~EET/EET.tp2~ 0 ~Install EET first.~
+FORBID_COMPONENT ~S9-Movies/S9-Movies.tp2~ 300 ~The AI death movie is installed.~
+
+ACTION_IF !FILE_EXISTS ~%s9_bgee%/movies/deathand.wbm~ BEGIN
+  FAIL ~Couldn't find BG:EE's death movie (looked where EET says BG:EE is: "%s9_bgee%").~
+END
+COPY_LARGE ~%s9_bgee%/movies/deathand.wbm~ ~movies/deathand.wbm~
+
+
+// Components 500 and 501: the Icewind Dale movies, in IWD:EE or in EET (iwd1_eet, iwd2_eet).
+// The frame counts are the originals', so the games' own subtitles (their 2DAs, and BGEE.LUA
+// in EET) still fit. The two differ only in the movies that are in movies/iwdee too.
+BEGIN ~IWD:EE Version (Censored Seer)~ DESIGNATED 500
+SUBCOMPONENT ~Icewind Dale I and II Movies~
+REQUIRE_PREDICATE GAME_IS ~iwdee eet~ ~IWD:EE or EET only.~
+REQUIRE_PREDICATE (FILE_EXISTS_IN_GAME ~AVALANCH.2DA~ OR FILE_EXISTS_IN_GAME ~IWINTRO.2DA~) ~Install Icewind Dale or Icewind Dale II in EET first.~
+
+OUTER_SET s9_iwdee = 1
+LAUNCH_ACTION_MACRO s9_iwd_movies
+LAUNCH_ACTION_MACRO s9_english_note
+
+BEGIN ~IWD Version~ DESIGNATED 501
+SUBCOMPONENT ~Icewind Dale I and II Movies~
+REQUIRE_PREDICATE GAME_IS ~iwdee eet~ ~IWD:EE or EET only.~
+REQUIRE_PREDICATE (FILE_EXISTS_IN_GAME ~AVALANCH.2DA~ OR FILE_EXISTS_IN_GAME ~IWINTRO.2DA~) ~Install Icewind Dale or Icewind Dale II in EET first.~
+
+OUTER_SET s9_iwdee = 0
+LAUNCH_ACTION_MACRO s9_iwd_movies
+LAUNCH_ACTION_MACRO s9_english_note
